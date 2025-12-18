@@ -7,16 +7,18 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
 import {
   Sparkles,
   Droplet,
-  Footprints,
+  Clock,
   Moon,
   Brain,
   TrendingUp,
   Target,
   FileText,
   Check,
+  Footprints,
 } from "lucide-react";
 import {
   Dialog,
@@ -28,6 +30,16 @@ import {
 
 type GoalMode = "productivity" | "sleep" | "stress" | "fitness";
 
+interface WellnessData {
+  hydrationPercent: number;
+  waterGlasses: number;
+  focusMinutes: number;
+  moodLevel: number;
+  moodLabel: string;
+  deadlinesCompleted: number;
+  totalDeadlines: number;
+}
+
 const AIInsights = () => {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
@@ -35,12 +47,100 @@ const AIInsights = () => {
 
   const [activeGoal, setActiveGoal] = useState<GoalMode>("productivity");
   const [reportDialogOpen, setReportDialogOpen] = useState(false);
+  const [wellnessData, setWellnessData] = useState<WellnessData>({
+    hydrationPercent: 0,
+    waterGlasses: 0,
+    focusMinutes: 0,
+    moodLevel: 0,
+    moodLabel: "N/A",
+    deadlinesCompleted: 0,
+    totalDeadlines: 0,
+  });
+  const [dataLoading, setDataLoading] = useState(true);
 
   useEffect(() => {
     if (!loading && !user) {
       navigate("/auth");
     }
   }, [user, loading, navigate]);
+
+  // Fetch wellness data from database
+  useEffect(() => {
+    if (user) {
+      fetchWellnessData();
+    }
+  }, [user]);
+
+  const fetchWellnessData = async () => {
+    if (!user) return;
+    setDataLoading(true);
+
+    const today = new Date();
+    const startOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate()).toISOString();
+    const endOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59, 999).toISOString();
+    const weekAgo = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
+
+    try {
+      // Fetch today's water logs
+      const { data: waterLogs } = await supabase
+        .from("water_logs")
+        .select("glasses")
+        .eq("user_id", user.id)
+        .gte("logged_at", startOfDay)
+        .lte("logged_at", endOfDay);
+
+      const totalWater = waterLogs?.reduce((sum, log) => sum + log.glasses, 0) || 0;
+      const hydrationGoal = 8; // 8 glasses per day
+      const hydrationPercent = Math.min(Math.round((totalWater / hydrationGoal) * 100), 100);
+
+      // Fetch today's mood logs
+      const { data: moodLogs } = await supabase
+        .from("mood_logs")
+        .select("mood_level")
+        .eq("user_id", user.id)
+        .gte("logged_at", startOfDay)
+        .lte("logged_at", endOfDay)
+        .order("logged_at", { ascending: false })
+        .limit(1);
+
+      const latestMood = moodLogs?.[0]?.mood_level || 0;
+      const moodLabels = ["N/A", "Low", "Fair", "Good", "Great", "Excellent"];
+      const moodLabel = moodLabels[latestMood] || "N/A";
+
+      // Fetch this week's focus sessions
+      const { data: focusSessions } = await supabase
+        .from("focus_sessions")
+        .select("duration_minutes")
+        .eq("user_id", user.id)
+        .gte("started_at", weekAgo)
+        .eq("completed", true);
+
+      const totalFocusMinutes = focusSessions?.reduce((sum, session) => sum + session.duration_minutes, 0) || 0;
+
+      // Fetch deadlines
+      const { data: allDeadlines } = await supabase
+        .from("deadlines")
+        .select("completed")
+        .eq("user_id", user.id);
+
+      const completedDeadlines = allDeadlines?.filter(d => d.completed).length || 0;
+      const totalDeadlines = allDeadlines?.length || 0;
+
+      setWellnessData({
+        hydrationPercent,
+        waterGlasses: totalWater,
+        focusMinutes: totalFocusMinutes,
+        moodLevel: latestMood,
+        moodLabel,
+        deadlinesCompleted: completedDeadlines,
+        totalDeadlines,
+      });
+    } catch (error) {
+      console.error("Error fetching wellness data:", error);
+    } finally {
+      setDataLoading(false);
+    }
+  };
 
   // Load saved goal from localStorage
   useEffect(() => {
@@ -57,6 +157,17 @@ const AIInsights = () => {
       title: `Goal set to ${goalModes.find(g => g.id === goal)?.name}!`,
       description: "Your recommendations will be tailored accordingly."
     });
+  };
+
+  // Calculate overall wellness score
+  const calculateWellnessScore = () => {
+    const hydrationScore = wellnessData.hydrationPercent * 0.3;
+    const moodScore = (wellnessData.moodLevel / 5) * 100 * 0.3;
+    const focusScore = Math.min((wellnessData.focusMinutes / 120) * 100, 100) * 0.2;
+    const deadlineScore = wellnessData.totalDeadlines > 0 
+      ? (wellnessData.deadlinesCompleted / wellnessData.totalDeadlines) * 100 * 0.2 
+      : 50 * 0.2;
+    return Math.round(hydrationScore + moodScore + focusScore + deadlineScore);
   };
 
   if (loading) {
@@ -159,35 +270,43 @@ const AIInsights = () => {
               <CardDescription>Your comprehensive wellness overview</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-                <div className="text-center p-4 rounded-lg bg-blue-500/10">
-                  <Droplet className="h-6 w-6 text-blue-500 mx-auto mb-2" />
-                  <p className="text-lg font-bold">75%</p>
-                  <p className="text-xs text-muted-foreground">Hydration</p>
+              {dataLoading ? (
+                <div className="flex items-center justify-center h-32">
+                  <div className="animate-pulse text-muted-foreground">Loading wellness data...</div>
                 </div>
-                <div className="text-center p-4 rounded-lg bg-green-500/10">
-                  <Footprints className="h-6 w-6 text-green-500 mx-auto mb-2" />
-                  <p className="text-lg font-bold">5,234</p>
-                  <p className="text-xs text-muted-foreground">Steps</p>
-                </div>
-                <div className="text-center p-4 rounded-lg bg-purple-500/10">
-                  <Moon className="h-6 w-6 text-purple-500 mx-auto mb-2" />
-                  <p className="text-lg font-bold">7.5h</p>
-                  <p className="text-xs text-muted-foreground">Sleep</p>
-                </div>
-                <div className="text-center p-4 rounded-lg bg-yellow-500/10">
-                  <Brain className="h-6 w-6 text-yellow-500 mx-auto mb-2" />
-                  <p className="text-lg font-bold">Good</p>
-                  <p className="text-xs text-muted-foreground">Mood</p>
-                </div>
-              </div>
-              <div className="space-y-2">
-                <div className="flex justify-between text-sm">
-                  <span>Overall Wellness Score</span>
-                  <span className="font-medium text-primary">78/100</span>
-                </div>
-                <Progress value={78} className="h-3" />
-              </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                    <div className="text-center p-4 rounded-lg bg-blue-500/10">
+                      <Droplet className="h-6 w-6 text-blue-500 mx-auto mb-2" />
+                      <p className="text-lg font-bold">{wellnessData.hydrationPercent}%</p>
+                      <p className="text-xs text-muted-foreground">Hydration ({wellnessData.waterGlasses}/8)</p>
+                    </div>
+                    <div className="text-center p-4 rounded-lg bg-green-500/10">
+                      <Clock className="h-6 w-6 text-green-500 mx-auto mb-2" />
+                      <p className="text-lg font-bold">{wellnessData.focusMinutes}m</p>
+                      <p className="text-xs text-muted-foreground">Focus (week)</p>
+                    </div>
+                    <div className="text-center p-4 rounded-lg bg-purple-500/10">
+                      <Target className="h-6 w-6 text-purple-500 mx-auto mb-2" />
+                      <p className="text-lg font-bold">{wellnessData.deadlinesCompleted}/{wellnessData.totalDeadlines}</p>
+                      <p className="text-xs text-muted-foreground">Tasks Done</p>
+                    </div>
+                    <div className="text-center p-4 rounded-lg bg-yellow-500/10">
+                      <Brain className="h-6 w-6 text-yellow-500 mx-auto mb-2" />
+                      <p className="text-lg font-bold">{wellnessData.moodLabel}</p>
+                      <p className="text-xs text-muted-foreground">Mood</p>
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <div className="flex justify-between text-sm">
+                      <span>Overall Wellness Score</span>
+                      <span className="font-medium text-primary">{calculateWellnessScore()}/100</span>
+                    </div>
+                    <Progress value={calculateWellnessScore()} className="h-3" />
+                  </div>
+                </>
+              )}
             </CardContent>
           </Card>
 

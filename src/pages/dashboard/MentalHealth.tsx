@@ -142,6 +142,12 @@ const MentalHealth = () => {
     setChatLoading(true);
 
     try {
+      // Get the user's session token for authentication
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) {
+        throw new Error("Please log in to use WellMate chat");
+      }
+
       // Build message history for context
       const messageHistory = [...chatMessages, userMessage].map(msg => ({
         role: msg.role,
@@ -152,7 +158,7 @@ const MentalHealth = () => {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
+          Authorization: `Bearer ${session.access_token}`,
         },
         body: JSON.stringify({ messages: messageHistory }),
       });

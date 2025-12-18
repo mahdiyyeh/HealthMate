@@ -53,6 +53,96 @@ export type Database = {
         }
         Relationships: []
       }
+      focus_sessions: {
+        Row: {
+          completed: boolean | null
+          created_at: string
+          duration_minutes: number
+          ended_at: string
+          id: string
+          session_type: string
+          started_at: string
+          user_id: string
+        }
+        Insert: {
+          completed?: boolean | null
+          created_at?: string
+          duration_minutes: number
+          ended_at?: string
+          id?: string
+          session_type?: string
+          started_at: string
+          user_id: string
+        }
+        Update: {
+          completed?: boolean | null
+          created_at?: string
+          duration_minutes?: number
+          ended_at?: string
+          id?: string
+          session_type?: string
+          started_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      meal_logs: {
+        Row: {
+          caffeine_mg: number | null
+          created_at: string
+          description: string | null
+          id: string
+          logged_at: string
+          meal_type: string
+          user_id: string
+        }
+        Insert: {
+          caffeine_mg?: number | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          logged_at?: string
+          meal_type: string
+          user_id: string
+        }
+        Update: {
+          caffeine_mg?: number | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          logged_at?: string
+          meal_type?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      mood_logs: {
+        Row: {
+          created_at: string
+          id: string
+          logged_at: string
+          mood_level: number
+          note: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          logged_at?: string
+          mood_level: number
+          note?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          logged_at?: string
+          mood_level?: number
+          note?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           avatar_url: string | null
@@ -135,6 +225,30 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      water_logs: {
+        Row: {
+          created_at: string
+          glasses: number
+          id: string
+          logged_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          glasses?: number
+          id?: string
+          logged_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          glasses?: number
+          id?: string
+          logged_at?: string
+          user_id?: string
+        }
+        Relationships: []
       }
     }
     Views: {

@@ -4,18 +4,62 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
-import { Droplet, Coffee, Footprints, Eye, Activity, Plus, Minus } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { Droplet, Coffee, Footprints, Eye, Activity, Plus, Minus, Utensils } from "lucide-react";
+import { format, startOfDay, endOfDay } from "date-fns";
+
+interface WaterLog {
+  id: string;
+  glasses: number;
+  logged_at: string;
+}
+
+interface MealLog {
+  id: string;
+  meal_type: string;
+  description: string | null;
+  caffeine_mg: number;
+  logged_at: string;
+}
 
 const Wellness = () => {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
 
-  const [waterIntake, setWaterIntake] = useState(4);
+  const [waterLogs, setWaterLogs] = useState<WaterLog[]>([]);
+  const [mealLogs, setMealLogs] = useState<MealLog[]>([]);
+  const [mealDialogOpen, setMealDialogOpen] = useState(false);
+  const [mealForm, setMealForm] = useState({
+    meal_type: "breakfast",
+    description: "",
+    caffeine_mg: "0",
+  });
+
   const waterGoal = 8;
+  const todayWater = waterLogs.reduce((acc, log) => acc + log.glasses, 0);
+  const todayCaffeine = mealLogs.reduce((acc, log) => acc + (log.caffeine_mg || 0), 0);
 
   useEffect(() => {
     if (!loading && !user) {
@@ -23,10 +67,93 @@ const Wellness = () => {
     }
   }, [user, loading, navigate]);
 
-  const addWater = () => {
-    if (waterIntake < waterGoal) {
-      setWaterIntake(waterIntake + 1);
-      toast({ title: "Great job staying hydrated!" });
+  useEffect(() => {
+    if (user) {
+      fetchTodayData();
+    }
+  }, [user]);
+
+  const fetchTodayData = async () => {
+    const today = new Date();
+    const dayStart = startOfDay(today).toISOString();
+    const dayEnd = endOfDay(today).toISOString();
+
+    try {
+      const [waterRes, mealRes] = await Promise.all([
+        supabase
+          .from("water_logs")
+          .select("*")
+          .eq("user_id", user?.id)
+          .gte("logged_at", dayStart)
+          .lte("logged_at", dayEnd),
+        supabase
+          .from("meal_logs")
+          .select("*")
+          .eq("user_id", user?.id)
+          .gte("logged_at", dayStart)
+          .lte("logged_at", dayEnd)
+          .order("logged_at", { ascending: false }),
+      ]);
+
+      if (waterRes.data) setWaterLogs(waterRes.data);
+      if (mealRes.data) setMealLogs(mealRes.data);
+    } catch (error) {
+      console.error("Error fetching data:", error);
+    }
+  };
+
+  const addWater = async (glasses: number = 1) => {
+    try {
+      const { error } = await supabase.from("water_logs").insert({
+        user_id: user?.id,
+        glasses: glasses,
+        logged_at: new Date().toISOString(),
+      });
+
+      if (error) throw error;
+      toast({ title: "Great job staying hydrated! 💧" });
+      fetchTodayData();
+    } catch (error) {
+      toast({ title: "Error logging water", variant: "destructive" });
+    }
+  };
+
+  const removeWater = async () => {
+    if (waterLogs.length === 0) return;
+    
+    try {
+      const lastLog = waterLogs[waterLogs.length - 1];
+      const { error } = await supabase
+        .from("water_logs")
+        .delete()
+        .eq("id", lastLog.id);
+
+      if (error) throw error;
+      fetchTodayData();
+    } catch (error) {
+      toast({ title: "Error removing water log", variant: "destructive" });
+    }
+  };
+
+  const addMeal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    try {
+      const { error } = await supabase.from("meal_logs").insert({
+        user_id: user?.id,
+        meal_type: mealForm.meal_type,
+        description: mealForm.description || null,
+        caffeine_mg: parseInt(mealForm.caffeine_mg) || 0,
+        logged_at: new Date().toISOString(),
+      });
+
+      if (error) throw error;
+      toast({ title: "Meal logged! 🍽️" });
+      setMealDialogOpen(false);
+      setMealForm({ meal_type: "breakfast", description: "", caffeine_mg: "0" });
+      fetchTodayData();
+    } catch (error) {
+      toast({ title: "Error logging meal", variant: "destructive" });
     }
   };
 
@@ -63,51 +190,114 @@ const Wellness = () => {
             <CardContent className="space-y-4">
               <div className="text-center">
                 <div className="text-4xl font-bold text-foreground mb-2">
-                  {waterIntake}/{waterGoal}
+                  {todayWater}/{waterGoal}
                 </div>
                 <p className="text-sm text-muted-foreground mb-4">glasses today</p>
-                <Progress value={(waterIntake / waterGoal) * 100} className="mb-4" />
+                <Progress value={(todayWater / waterGoal) * 100} className="mb-4" />
                 <div className="flex justify-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={() => setWaterIntake(Math.max(0, waterIntake - 1))}
-                  >
+                  <Button variant="outline" size="icon" onClick={removeWater} disabled={todayWater === 0}>
                     <Minus className="h-4 w-4" />
                   </Button>
-                  <Button onClick={addWater}>
+                  <Button onClick={() => addWater(1)}>
                     <Plus className="h-4 w-4 mr-2" />
                     Add Glass
                   </Button>
                 </div>
               </div>
+              {todayWater >= waterGoal && (
+                <p className="text-sm text-green-500 text-center">🎉 Daily goal reached!</p>
+              )}
             </CardContent>
           </Card>
 
-          {/* Caffeine Tracker */}
+          {/* Meal & Caffeine Tracker */}
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <Coffee className="h-5 w-5 text-amber-600" />
-                Caffeine Intake
+                <Utensils className="h-5 w-5 text-orange-500" />
+                Meals & Caffeine
               </CardTitle>
-              <CardDescription>Monitor your coffee consumption</CardDescription>
+              <CardDescription>Track your food and caffeine intake</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="space-y-3">
+              <div className="space-y-3 mb-4">
                 <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
-                  <span className="text-sm">Today's caffeine</span>
-                  <span className="font-medium">150mg</span>
+                  <span className="text-sm flex items-center gap-2">
+                    <Coffee className="h-4 w-4 text-amber-600" />
+                    Today's caffeine
+                  </span>
+                  <span className="font-medium">{todayCaffeine}mg</span>
                 </div>
                 <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
-                  <span className="text-sm">Recommended limit</span>
-                  <span className="font-medium">400mg</span>
+                  <span className="text-sm">Meals logged</span>
+                  <span className="font-medium">{mealLogs.length}</span>
                 </div>
-                <Button variant="outline" className="w-full">
-                  <Plus className="h-4 w-4 mr-2" />
-                  Log Drink
-                </Button>
               </div>
+
+              <Dialog open={mealDialogOpen} onOpenChange={setMealDialogOpen}>
+                <DialogTrigger asChild>
+                  <Button variant="outline" className="w-full">
+                    <Plus className="h-4 w-4 mr-2" />
+                    Log Meal/Drink
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Log Meal or Drink</DialogTitle>
+                    <DialogDescription>Track what you've consumed</DialogDescription>
+                  </DialogHeader>
+                  <form onSubmit={addMeal} className="space-y-4">
+                    <div className="space-y-2">
+                      <Label>Type</Label>
+                      <Select value={mealForm.meal_type} onValueChange={(v) => setMealForm({...mealForm, meal_type: v})}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="breakfast">Breakfast</SelectItem>
+                          <SelectItem value="lunch">Lunch</SelectItem>
+                          <SelectItem value="dinner">Dinner</SelectItem>
+                          <SelectItem value="snack">Snack/Drink</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="description">Description</Label>
+                      <Input
+                        id="description"
+                        value={mealForm.description}
+                        onChange={(e) => setMealForm({...mealForm, description: e.target.value})}
+                        placeholder="e.g., Oatmeal with berries"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="caffeine">Caffeine (mg)</Label>
+                      <Input
+                        id="caffeine"
+                        type="number"
+                        value={mealForm.caffeine_mg}
+                        onChange={(e) => setMealForm({...mealForm, caffeine_mg: e.target.value})}
+                        placeholder="e.g., 95 for coffee"
+                      />
+                      <p className="text-xs text-muted-foreground">Coffee ~95mg, Tea ~47mg, Energy drink ~80mg</p>
+                    </div>
+                    <DialogFooter>
+                      <Button type="submit">Log</Button>
+                    </DialogFooter>
+                  </form>
+                </DialogContent>
+              </Dialog>
+
+              {/* Recent meals */}
+              {mealLogs.length > 0 && (
+                <div className="mt-4 space-y-2">
+                  <p className="text-sm font-medium">Today's meals:</p>
+                  {mealLogs.slice(0, 3).map((meal) => (
+                    <div key={meal.id} className="text-sm text-muted-foreground flex justify-between">
+                      <span className="capitalize">{meal.meal_type}</span>
+                      <span>{format(new Date(meal.logged_at), "h:mm a")}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
 

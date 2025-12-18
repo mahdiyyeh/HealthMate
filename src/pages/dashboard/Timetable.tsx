@@ -1,11 +1,13 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
 import {
   Dialog,
   DialogContent,
@@ -22,12 +24,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Checkbox } from "@/components/ui/checkbox";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { Plus, Trash2, Edit2, Calendar, Clock, MapPin, ArrowUpDown } from "lucide-react";
-import { format, isBefore, parseISO } from "date-fns";
+import { Plus, Trash2, Edit2, Calendar, Clock, MapPin, ArrowUpDown, Upload, Repeat, FileText } from "lucide-react";
+import { format, isBefore, parseISO, addWeeks, addDays, getDay } from "date-fns";
 
 interface TimetableEntry {
   id: string;
@@ -36,27 +37,45 @@ interface TimetableEntry {
   start_time: string;
   end_time: string;
   is_recurring: boolean;
+  recurrence_pattern: string | null;
+  recurrence_days: number[] | null;
 }
+
+const DAYS_OF_WEEK = [
+  { value: 1, label: "Mon" },
+  { value: 2, label: "Tue" },
+  { value: 3, label: "Wed" },
+  { value: 4, label: "Thu" },
+  { value: 5, label: "Fri" },
+  { value: 6, label: "Sat" },
+  { value: 0, label: "Sun" },
+];
 
 const Timetable = () => {
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [entries, setEntries] = useState<TimetableEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<TimetableEntry | null>(null);
   const [selectedEntries, setSelectedEntries] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState<"chronological" | "alphabetical">("chronological");
   const [viewMode, setViewMode] = useState<"day" | "week" | "month">("week");
+  const [importedEvents, setImportedEvents] = useState<any[]>([]);
 
   const [formData, setFormData] = useState({
     class_name: "",
     location: "",
     start_time: "",
     end_time: "",
+    is_recurring: false,
+    recurrence_pattern: "weekly",
+    recurrence_days: [] as number[],
   });
 
   useEffect(() => {
@@ -82,11 +101,7 @@ const Timetable = () => {
       if (error) throw error;
       setEntries(data || []);
     } catch (error) {
-      toast({
-        title: "Error",
-        description: "Failed to load timetable entries.",
-        variant: "destructive",
-      });
+      toast({ title: "Error loading timetable", variant: "destructive" });
     } finally {
       setLoading(false);
     }
@@ -96,50 +111,86 @@ const Timetable = () => {
     e.preventDefault();
     
     if (!formData.class_name || !formData.start_time || !formData.end_time) {
-      toast({
-        title: "Missing fields",
-        description: "Please fill in all required fields.",
-        variant: "destructive",
-      });
+      toast({ title: "Please fill required fields", variant: "destructive" });
       return;
     }
 
     try {
+      const entryData = {
+        class_name: formData.class_name,
+        location: formData.location || null,
+        start_time: formData.start_time,
+        end_time: formData.end_time,
+        is_recurring: formData.is_recurring,
+        recurrence_pattern: formData.is_recurring ? formData.recurrence_pattern : null,
+        recurrence_days: formData.is_recurring && formData.recurrence_days.length > 0 
+          ? formData.recurrence_days 
+          : null,
+      };
+
       if (editingEntry) {
         const { error } = await supabase
           .from("timetable_entries")
-          .update({
-            class_name: formData.class_name,
-            location: formData.location || null,
-            start_time: formData.start_time,
-            end_time: formData.end_time,
-          })
+          .update(entryData)
           .eq("id", editingEntry.id);
 
         if (error) throw error;
-        toast({ title: "Entry updated successfully" });
+        toast({ title: "Entry updated!" });
       } else {
         const { error } = await supabase.from("timetable_entries").insert({
           user_id: user?.id,
-          class_name: formData.class_name,
-          location: formData.location || null,
-          start_time: formData.start_time,
-          end_time: formData.end_time,
+          ...entryData,
         });
 
         if (error) throw error;
-        toast({ title: "Entry added successfully" });
+
+        // Generate recurring entries if needed
+        if (formData.is_recurring && formData.recurrence_days.length > 0) {
+          await generateRecurringEntries(entryData);
+        }
+
+        toast({ title: "Entry added!" });
       }
 
       setDialogOpen(false);
       resetForm();
       fetchEntries();
     } catch (error) {
-      toast({
-        title: "Error",
-        description: "Failed to save entry.",
-        variant: "destructive",
-      });
+      toast({ title: "Error saving entry", variant: "destructive" });
+    }
+  };
+
+  const generateRecurringEntries = async (baseEntry: any) => {
+    const entries = [];
+    const startDate = parseISO(baseEntry.start_time);
+    const endDate = parseISO(baseEntry.end_time);
+    const duration = endDate.getTime() - startDate.getTime();
+
+    // Generate for next 12 weeks
+    for (let week = 1; week <= 12; week++) {
+      for (const day of formData.recurrence_days) {
+        const currentDay = getDay(startDate);
+        let daysToAdd = day - currentDay;
+        if (daysToAdd <= 0) daysToAdd += 7;
+        
+        const newStart = addWeeks(addDays(startDate, daysToAdd), week - 1);
+        const newEnd = new Date(newStart.getTime() + duration);
+
+        entries.push({
+          user_id: user?.id,
+          class_name: baseEntry.class_name,
+          location: baseEntry.location,
+          start_time: newStart.toISOString(),
+          end_time: newEnd.toISOString(),
+          is_recurring: true,
+          recurrence_pattern: baseEntry.recurrence_pattern,
+          recurrence_days: baseEntry.recurrence_days,
+        });
+      }
+    }
+
+    if (entries.length > 0) {
+      await supabase.from("timetable_entries").insert(entries);
     }
   };
 
@@ -154,11 +205,7 @@ const Timetable = () => {
       toast({ title: "Entry deleted" });
       fetchEntries();
     } catch (error) {
-      toast({
-        title: "Error",
-        description: "Failed to delete entry.",
-        variant: "destructive",
-      });
+      toast({ title: "Error deleting entry", variant: "destructive" });
     }
   };
 
@@ -177,11 +224,7 @@ const Timetable = () => {
       setDeleteDialogOpen(false);
       fetchEntries();
     } catch (error) {
-      toast({
-        title: "Error",
-        description: "Failed to delete entries.",
-        variant: "destructive",
-      });
+      toast({ title: "Error deleting entries", variant: "destructive" });
     }
   };
 
@@ -191,6 +234,9 @@ const Timetable = () => {
       location: "",
       start_time: "",
       end_time: "",
+      is_recurring: false,
+      recurrence_pattern: "weekly",
+      recurrence_days: [],
     });
     setEditingEntry(null);
   };
@@ -202,6 +248,9 @@ const Timetable = () => {
       location: entry.location || "",
       start_time: entry.start_time.slice(0, 16),
       end_time: entry.end_time.slice(0, 16),
+      is_recurring: entry.is_recurring,
+      recurrence_pattern: entry.recurrence_pattern || "weekly",
+      recurrence_days: entry.recurrence_days || [],
     });
     setDialogOpen(true);
   };
@@ -210,6 +259,118 @@ const Timetable = () => {
     setSelectedEntries((prev) =>
       prev.includes(id) ? prev.filter((e) => e !== id) : [...prev, id]
     );
+  };
+
+  const toggleRecurrenceDay = (day: number) => {
+    setFormData((prev) => ({
+      ...prev,
+      recurrence_days: prev.recurrence_days.includes(day)
+        ? prev.recurrence_days.filter((d) => d !== day)
+        : [...prev.recurrence_days, day],
+    }));
+  };
+
+  // ICS file parsing
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const content = event.target?.result as string;
+      
+      if (file.name.endsWith(".ics")) {
+        parseICSFile(content);
+      } else if (file.name.endsWith(".pdf")) {
+        toast({ title: "PDF parsing coming soon", description: "For now, please use ICS files from your calendar app." });
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const parseICSFile = (content: string) => {
+    const events: any[] = [];
+    const lines = content.split("\n");
+    let currentEvent: any = null;
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+      
+      if (trimmed === "BEGIN:VEVENT") {
+        currentEvent = {};
+      } else if (trimmed === "END:VEVENT" && currentEvent) {
+        if (currentEvent.summary && currentEvent.dtstart) {
+          events.push({
+            class_name: currentEvent.summary,
+            location: currentEvent.location || "",
+            start_time: parseICSDate(currentEvent.dtstart),
+            end_time: parseICSDate(currentEvent.dtend || currentEvent.dtstart),
+            selected: true,
+          });
+        }
+        currentEvent = null;
+      } else if (currentEvent) {
+        if (trimmed.startsWith("SUMMARY:")) {
+          currentEvent.summary = trimmed.slice(8);
+        } else if (trimmed.startsWith("LOCATION:")) {
+          currentEvent.location = trimmed.slice(9);
+        } else if (trimmed.startsWith("DTSTART")) {
+          currentEvent.dtstart = trimmed.split(":").pop();
+        } else if (trimmed.startsWith("DTEND")) {
+          currentEvent.dtend = trimmed.split(":").pop();
+        }
+      }
+    }
+
+    setImportedEvents(events);
+    if (events.length > 0) {
+      setImportDialogOpen(true);
+    } else {
+      toast({ title: "No events found in file", variant: "destructive" });
+    }
+  };
+
+  const parseICSDate = (dateStr: string): string => {
+    try {
+      // Handle YYYYMMDDTHHMMSS format
+      const year = dateStr.slice(0, 4);
+      const month = dateStr.slice(4, 6);
+      const day = dateStr.slice(6, 8);
+      const hour = dateStr.slice(9, 11) || "00";
+      const minute = dateStr.slice(11, 13) || "00";
+      
+      return `${year}-${month}-${day}T${hour}:${minute}`;
+    } catch {
+      return new Date().toISOString().slice(0, 16);
+    }
+  };
+
+  const importSelectedEvents = async () => {
+    const selected = importedEvents.filter((e) => e.selected);
+    if (selected.length === 0) {
+      toast({ title: "No events selected", variant: "destructive" });
+      return;
+    }
+
+    try {
+      const entriesToInsert = selected.map((e) => ({
+        user_id: user?.id,
+        class_name: e.class_name,
+        location: e.location || null,
+        start_time: e.start_time,
+        end_time: e.end_time,
+      }));
+
+      const { error } = await supabase.from("timetable_entries").insert(entriesToInsert);
+      if (error) throw error;
+
+      toast({ title: `${selected.length} events imported!` });
+      setImportDialogOpen(false);
+      setImportedEvents([]);
+      fetchEntries();
+    } catch (error) {
+      toast({ title: "Error importing events", variant: "destructive" });
+    }
   };
 
   const now = new Date();
@@ -264,15 +425,24 @@ const Timetable = () => {
             </Button>
 
             {selectedEntries.length > 0 && (
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={() => setDeleteDialogOpen(true)}
-              >
+              <Button variant="destructive" size="sm" onClick={() => setDeleteDialogOpen(true)}>
                 <Trash2 className="h-4 w-4 mr-2" />
                 Delete ({selectedEntries.length})
               </Button>
             )}
+
+            {/* Import Button */}
+            <input
+              type="file"
+              ref={fileInputRef}
+              className="hidden"
+              accept=".ics,.pdf"
+              onChange={handleFileUpload}
+            />
+            <Button variant="outline" onClick={() => fileInputRef.current?.click()}>
+              <Upload className="h-4 w-4 mr-2" />
+              Import
+            </Button>
 
             <Dialog open={dialogOpen} onOpenChange={(open) => { setDialogOpen(open); if (!open) resetForm(); }}>
               <DialogTrigger asChild>
@@ -281,7 +451,7 @@ const Timetable = () => {
                   Add Class
                 </Button>
               </DialogTrigger>
-              <DialogContent>
+              <DialogContent className="max-w-md">
                 <DialogHeader>
                   <DialogTitle>{editingEntry ? "Edit Entry" : "Add New Entry"}</DialogTitle>
                   <DialogDescription>
@@ -327,6 +497,42 @@ const Timetable = () => {
                       />
                     </div>
                   </div>
+
+                  {/* Recurring Options */}
+                  <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
+                    <div className="flex items-center gap-2">
+                      <Repeat className="h-4 w-4 text-muted-foreground" />
+                      <Label htmlFor="recurring" className="text-sm">Recurring Event</Label>
+                    </div>
+                    <Switch
+                      id="recurring"
+                      checked={formData.is_recurring}
+                      onCheckedChange={(checked) => setFormData({ ...formData, is_recurring: checked })}
+                    />
+                  </div>
+
+                  {formData.is_recurring && (
+                    <div className="space-y-3 p-3 rounded-lg border">
+                      <Label className="text-sm">Repeat on days:</Label>
+                      <div className="flex flex-wrap gap-2">
+                        {DAYS_OF_WEEK.map((day) => (
+                          <Button
+                            key={day.value}
+                            type="button"
+                            variant={formData.recurrence_days.includes(day.value) ? "default" : "outline"}
+                            size="sm"
+                            onClick={() => toggleRecurrenceDay(day.value)}
+                          >
+                            {day.label}
+                          </Button>
+                        ))}
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        Will create entries for the next 12 weeks
+                      </p>
+                    </div>
+                  )}
+
                   <DialogFooter>
                     <Button type="submit">{editingEntry ? "Update" : "Add Entry"}</Button>
                   </DialogFooter>
@@ -345,7 +551,7 @@ const Timetable = () => {
           {upcomingEntries.length === 0 ? (
             <Card>
               <CardContent className="py-8 text-center text-muted-foreground">
-                No upcoming classes. Add your first class to get started!
+                No upcoming classes. Add your first class or import from calendar!
               </CardContent>
             </Card>
           ) : (
@@ -358,7 +564,12 @@ const Timetable = () => {
                       onCheckedChange={() => toggleSelectEntry(entry.id)}
                     />
                     <div className="flex-1 min-w-0">
-                      <h3 className="font-medium text-foreground truncate">{entry.class_name}</h3>
+                      <div className="flex items-center gap-2">
+                        <h3 className="font-medium text-foreground truncate">{entry.class_name}</h3>
+                        {entry.is_recurring && (
+                          <Repeat className="h-3 w-3 text-muted-foreground" />
+                        )}
+                      </div>
                       <div className="flex flex-wrap gap-4 text-sm text-muted-foreground mt-1">
                         <span className="flex items-center gap-1">
                           <Clock className="h-3 w-3" />
@@ -394,7 +605,7 @@ const Timetable = () => {
               Past Classes ({pastEntries.length})
             </h2>
             <div className="grid gap-3 opacity-60">
-              {sortEntries(pastEntries).map((entry) => (
+              {sortEntries(pastEntries).slice(0, 5).map((entry) => (
                 <Card key={entry.id}>
                   <CardContent className="flex items-center gap-4 py-4">
                     <Checkbox
@@ -441,6 +652,46 @@ const Timetable = () => {
               </Button>
               <Button variant="destructive" onClick={handleBulkDelete}>
                 Delete
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Import Preview Dialog */}
+        <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
+          <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Import Events</DialogTitle>
+              <DialogDescription>
+                {importedEvents.length} events found. Select which ones to import.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-2">
+              {importedEvents.map((event, index) => (
+                <div key={index} className="flex items-center gap-3 p-3 rounded-lg bg-muted/50">
+                  <Checkbox
+                    checked={event.selected}
+                    onCheckedChange={(checked) => {
+                      setImportedEvents((prev) =>
+                        prev.map((e, i) => (i === index ? { ...e, selected: checked } : e))
+                      );
+                    }}
+                  />
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-sm truncate">{event.class_name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {event.start_time} {event.location && `• ${event.location}`}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setImportDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button onClick={importSelectedEvents}>
+                Import Selected ({importedEvents.filter((e) => e.selected).length})
               </Button>
             </DialogFooter>
           </DialogContent>

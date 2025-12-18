@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,8 +14,8 @@ import {
   Clock,
   Target,
   TrendingUp,
+  AlertCircle,
 } from "lucide-react";
-import { Link } from "react-router-dom";
 
 const Dashboard = () => {
   const { user, loading } = useAuth();
@@ -44,8 +44,15 @@ const Dashboard = () => {
       color: "text-blue-500",
     },
     {
+      title: "Deadlines",
+      description: "Track assignments and exams",
+      icon: AlertCircle,
+      path: "/dashboard/deadlines",
+      color: "text-orange-500",
+    },
+    {
       title: "Productivity",
-      description: "Track your study sessions",
+      description: "Focus timer and tracking",
       icon: Brain,
       path: "/dashboard/productivity",
       color: "text-purple-500",
@@ -119,7 +126,7 @@ const Dashboard = () => {
 
         {/* Quick Actions */}
         <h2 className="text-xl font-semibold text-foreground mb-4">Quick Actions</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {quickActions.map((action) => (
             <Link key={action.title} to={action.path}>
               <Card className="h-full transition-all duration-200 hover:shadow-md hover:border-primary/50 cursor-pointer">

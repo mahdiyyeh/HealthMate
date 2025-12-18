@@ -24,11 +24,13 @@ const Header = () => {
   };
 
   const navItems = [
+    { label: "Home", path: "/dashboard" },
     { label: "Timetable", path: "/dashboard/timetable" },
     { label: "Deadlines", path: "/dashboard/deadlines" },
     { label: "Productivity", path: "/dashboard/productivity" },
     { label: "Wellness", path: "/dashboard/wellness" },
-    { label: "Mental Health", path: "/dashboard/mental-health" },
+    { label: "AI Insights", path: "/dashboard/ai-insights" },
+    { label: "Help", path: "/help" },
   ];
 
   return (

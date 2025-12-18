@@ -1,9 +1,10 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/integrations/supabase/client";
 import {
   Calendar,
   Brain,
@@ -16,16 +17,82 @@ import {
   TrendingUp,
   AlertCircle,
 } from "lucide-react";
+import { startOfDay, endOfDay } from "date-fns";
 
 const Dashboard = () => {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
+  
+  const [classesToday, setClassesToday] = useState(0);
+  const [upcomingDeadlines, setUpcomingDeadlines] = useState(0);
+  const [wellnessScore, setWellnessScore] = useState(0);
+  const [statsLoading, setStatsLoading] = useState(true);
 
   useEffect(() => {
     if (!loading && !user) {
       navigate("/auth");
     }
   }, [user, loading, navigate]);
+
+  useEffect(() => {
+    if (user) {
+      fetchStats();
+    }
+  }, [user]);
+
+  const fetchStats = async () => {
+    try {
+      const today = new Date();
+      const dayStart = startOfDay(today).toISOString();
+      const dayEnd = endOfDay(today).toISOString();
+
+      // Fetch today's classes
+      const { data: classes } = await supabase
+        .from("timetable_entries")
+        .select("id")
+        .eq("user_id", user?.id)
+        .gte("start_time", dayStart)
+        .lte("start_time", dayEnd);
+      
+      setClassesToday(classes?.length || 0);
+
+      // Fetch upcoming deadlines (not completed)
+      const { data: deadlines } = await supabase
+        .from("deadlines")
+        .select("id")
+        .eq("user_id", user?.id)
+        .eq("completed", false)
+        .gte("due_date", today.toISOString());
+      
+      setUpcomingDeadlines(deadlines?.length || 0);
+
+      // Calculate wellness score based on today's data
+      const { data: waterLogs } = await supabase
+        .from("water_logs")
+        .select("glasses")
+        .eq("user_id", user?.id)
+        .gte("logged_at", dayStart)
+        .lte("logged_at", dayEnd);
+
+      const { data: moodLogs } = await supabase
+        .from("mood_logs")
+        .select("mood_level")
+        .eq("user_id", user?.id)
+        .gte("logged_at", dayStart)
+        .lte("logged_at", dayEnd);
+
+      // Simple wellness score calculation
+      const waterScore = waterLogs ? Math.min(100, (waterLogs.reduce((acc, l) => acc + l.glasses, 0) / 8) * 100) : 0;
+      const moodScore = moodLogs?.length ? (moodLogs[0].mood_level / 5) * 100 : 50;
+      const score = Math.round((waterScore * 0.5 + moodScore * 0.5));
+      setWellnessScore(score);
+
+    } catch (error) {
+      console.error("Error fetching stats:", error);
+    } finally {
+      setStatsLoading(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -88,9 +155,9 @@ const Dashboard = () => {
   ];
 
   const stats = [
-    { label: "Classes Today", value: "3", icon: Clock },
-    { label: "Upcoming Deadlines", value: "5", icon: Target },
-    { label: "Wellness Score", value: "78%", icon: TrendingUp },
+    { label: "Classes Today", value: statsLoading ? "..." : String(classesToday), icon: Clock },
+    { label: "Upcoming Deadlines", value: statsLoading ? "..." : String(upcomingDeadlines), icon: Target },
+    { label: "Wellness Score", value: statsLoading ? "..." : `${wellnessScore}%`, icon: TrendingUp },
   ];
 
   return (

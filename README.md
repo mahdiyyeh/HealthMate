@@ -1,73 +1,110 @@
-# Welcome to your Lovable project
+# HealthMate 🎓
 
-## Project info
+**A comprehensive wellness and productivity platform designed for students**
 
-**URL**: https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID
+HealthMate helps students balance academic success with personal well-being by providing tools to manage schedules, track health habits, and maintain mental wellness throughout their educational journey.
 
-## How can I edit this code?
+![React](https://img.shields.io/badge/React-18.3-blue?logo=react)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue?logo=typescript)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.4-06B6D4?logo=tailwindcss)
+![Vite](https://img.shields.io/badge/Vite-5.0-646CFF?logo=vite)
 
-There are several ways of editing your application.
+## ✨ Features
 
-**Use Lovable**
+### 📅 Academic Management
+- **Timetable** - Organize your class schedule with recurring events
+- **Deadlines** - Track assignments and projects with difficulty levels and estimated hours
 
-Simply visit the [Lovable Project](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and start prompting.
+### 🧘 Wellness Tracking
+- **Mood Logging** - Monitor emotional well-being over time
+- **Water Intake** - Stay hydrated with daily tracking
+- **Meal Logs** - Keep track of nutrition and caffeine intake
 
-Changes made via Lovable will be committed automatically to this repo.
+### 🎯 Productivity
+- **Focus Sessions** - Pomodoro-style study sessions
+- **AI Insights** - Personalized recommendations powered by AI
 
-**Use your preferred IDE**
+### 🤝 Social & Support
+- **Community Features** - Connect with fellow students
+- **Mental Health Resources** - Access support and wellness tips
 
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
+## 🚀 Getting Started
 
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
+### Prerequisites
+- Node.js 18+ 
+- npm or bun
 
-Follow these steps:
+### Installation
 
-```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
+```bash
+# Clone the repository
+git clone <your-repo-url>
 
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
+# Navigate to project directory
+cd healthmate
 
-# Step 3: Install the necessary dependencies.
-npm i
+# Install dependencies
+npm install
 
-# Step 4: Start the development server with auto-reloading and an instant preview.
+# Start development server
 npm run dev
 ```
 
-**Edit a file directly in GitHub**
+The app will be available at `http://localhost:5173`
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+## 🛠️ Tech Stack
 
-**Use GitHub Codespaces**
+| Category | Technology |
+|----------|------------|
+| Framework | React 18 |
+| Language | TypeScript |
+| Styling | Tailwind CSS |
+| UI Components | shadcn/ui |
+| Build Tool | Vite |
+| Backend | Lovable Cloud (Supabase) |
+| State Management | TanStack Query |
+| Routing | React Router |
+| Forms | React Hook Form + Zod |
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+## 📁 Project Structure
 
-## What technologies are used for this project?
+```
+src/
+├── components/     # Reusable UI components
+│   └── ui/         # shadcn/ui components
+├── hooks/          # Custom React hooks
+├── pages/          # Page components
+│   └── dashboard/  # Dashboard feature pages
+├── integrations/   # External service integrations
+└── lib/            # Utility functions
+```
 
-This project is built with:
+## 🔐 Authentication
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+HealthMate uses secure email-based authentication. Users can:
+- Sign up with email and password
+- Log in to access personalized features
+- Manage their profile and preferences
 
-## How can I deploy this project?
+## 📊 Database Schema
 
-Simply open [Lovable](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and click on Share -> Publish.
+The application uses the following main data models:
+- **Profiles** - User information and preferences
+- **Timetable Entries** - Class schedules with recurrence support
+- **Deadlines** - Academic tasks and assignments
+- **Mood Logs** - Emotional wellness tracking
+- **Water Logs** - Hydration tracking
+- **Meal Logs** - Nutrition and caffeine intake
+- **Focus Sessions** - Study session records
 
-## Can I connect a custom domain to my Lovable project?
+## 🤝 Contributing
 
-Yes, you can!
+Contributions are welcome! Please feel free to submit a Pull Request.
 
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
+## 📄 License
 
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+This project is private and proprietary.
+
+---
+
+Built with ❤️ using [Lovable](https://lovable.dev)

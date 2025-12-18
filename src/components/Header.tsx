@@ -41,12 +41,12 @@ const Header = () => {
             <Logo size="sm" showText />
           </Link>
           
-          <nav className="hidden lg:flex items-center gap-4">
+          <nav className="hidden md:flex items-center gap-1 lg:gap-4">
             {user && navItems.map((item) => (
               <Link
                 key={item.path}
                 to={item.path}
-                className="text-sm font-medium text-muted-foreground hover:text-primary transition-colors"
+                className="text-xs lg:text-sm font-medium text-muted-foreground hover:text-primary transition-colors px-2 py-1"
               >
                 {item.label}
               </Link>
@@ -102,7 +102,7 @@ const Header = () => {
           <Button
             variant="ghost"
             size="icon"
-            className="lg:hidden"
+            className="md:hidden"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
           >
             {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -111,7 +111,7 @@ const Header = () => {
       </div>
 
       {mobileMenuOpen && user && (
-        <div className="lg:hidden border-t border-border bg-card">
+        <div className="md:hidden border-t border-border bg-card">
           <nav className="container py-4 flex flex-col gap-2">
             {navItems.map((item) => (
               <Link

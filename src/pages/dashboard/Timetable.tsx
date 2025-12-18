@@ -27,8 +27,8 @@ import {
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { Plus, Trash2, Edit2, Calendar, Clock, MapPin, ArrowUpDown, Upload, Repeat, FileText } from "lucide-react";
-import { format, isBefore, parseISO, addWeeks, addDays, getDay } from "date-fns";
+import { Plus, Trash2, Edit2, Calendar, Clock, MapPin, ArrowUpDown, Upload, Repeat, ChevronLeft, ChevronRight } from "lucide-react";
+import { format, isBefore, parseISO, addWeeks, addDays, getDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay, isSameMonth, addMonths, subMonths, subWeeks } from "date-fns";
 
 interface TimetableEntry {
   id: string;
@@ -66,6 +66,7 @@ const Timetable = () => {
   const [selectedEntries, setSelectedEntries] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState<"chronological" | "alphabetical">("chronological");
   const [viewMode, setViewMode] = useState<"day" | "week" | "month">("week");
+  const [currentDate, setCurrentDate] = useState(new Date());
   const [importedEvents, setImportedEvents] = useState<any[]>([]);
 
   const [formData, setFormData] = useState({
@@ -373,10 +374,6 @@ const Timetable = () => {
     }
   };
 
-  const now = new Date();
-  const pastEntries = entries.filter((e) => isBefore(parseISO(e.end_time), now));
-  const upcomingEntries = entries.filter((e) => !isBefore(parseISO(e.end_time), now));
-
   const sortEntries = (items: TimetableEntry[]) => {
     if (sortBy === "alphabetical") {
       return [...items].sort((a, b) => a.class_name.localeCompare(b.class_name));
@@ -542,97 +539,184 @@ const Timetable = () => {
           </div>
         </div>
 
-        {/* Upcoming Classes */}
-        <section className="mb-8">
-          <h2 className="text-xl font-semibold text-foreground mb-4 flex items-center gap-2">
-            <Calendar className="h-5 w-5 text-primary" />
-            Upcoming Classes ({upcomingEntries.length})
+        {/* Navigation Controls */}
+        <div className="flex items-center justify-between mb-6">
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="icon" onClick={() => {
+              if (viewMode === "day") setCurrentDate(addDays(currentDate, -1));
+              else if (viewMode === "week") setCurrentDate(subWeeks(currentDate, 1));
+              else setCurrentDate(subMonths(currentDate, 1));
+            }}>
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+            <Button variant="outline" size="icon" onClick={() => {
+              if (viewMode === "day") setCurrentDate(addDays(currentDate, 1));
+              else if (viewMode === "week") setCurrentDate(addWeeks(currentDate, 1));
+              else setCurrentDate(addMonths(currentDate, 1));
+            }}>
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => setCurrentDate(new Date())}>
+              Today
+            </Button>
+          </div>
+          <h2 className="text-lg font-semibold text-foreground">
+            {viewMode === "day" && format(currentDate, "EEEE, MMMM d, yyyy")}
+            {viewMode === "week" && `${format(startOfWeek(currentDate, { weekStartsOn: 1 }), "MMM d")} - ${format(endOfWeek(currentDate, { weekStartsOn: 1 }), "MMM d, yyyy")}`}
+            {viewMode === "month" && format(currentDate, "MMMM yyyy")}
           </h2>
-          {upcomingEntries.length === 0 ? (
-            <Card>
-              <CardContent className="py-8 text-center text-muted-foreground">
-                No upcoming classes. Add your first class or import from calendar!
-              </CardContent>
-            </Card>
-          ) : (
-            <div className="grid gap-3">
-              {sortEntries(upcomingEntries).map((entry) => (
-                <Card key={entry.id} className="hover:border-primary/50 transition-colors">
-                  <CardContent className="flex items-center gap-4 py-4">
-                    <Checkbox
-                      checked={selectedEntries.includes(entry.id)}
-                      onCheckedChange={() => toggleSelectEntry(entry.id)}
-                    />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <h3 className="font-medium text-foreground truncate">{entry.class_name}</h3>
-                        {entry.is_recurring && (
-                          <Repeat className="h-3 w-3 text-muted-foreground" />
-                        )}
-                      </div>
-                      <div className="flex flex-wrap gap-4 text-sm text-muted-foreground mt-1">
-                        <span className="flex items-center gap-1">
-                          <Clock className="h-3 w-3" />
-                          {format(parseISO(entry.start_time), "MMM d, h:mm a")} - {format(parseISO(entry.end_time), "h:mm a")}
-                        </span>
-                        {entry.location && (
-                          <span className="flex items-center gap-1">
-                            <MapPin className="h-3 w-3" />
-                            {entry.location}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex gap-2">
-                      <Button variant="ghost" size="icon" onClick={() => openEditDialog(entry)}>
-                        <Edit2 className="h-4 w-4" />
-                      </Button>
-                      <Button variant="ghost" size="icon" onClick={() => handleDelete(entry.id)}>
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          )}
-        </section>
+        </div>
 
-        {/* Past Classes */}
-        {pastEntries.length > 0 && (
-          <section>
-            <h2 className="text-xl font-semibold text-muted-foreground mb-4">
-              Past Classes ({pastEntries.length})
-            </h2>
-            <div className="grid gap-3 opacity-60">
-              {sortEntries(pastEntries).slice(0, 5).map((entry) => (
-                <Card key={entry.id}>
-                  <CardContent className="flex items-center gap-4 py-4">
-                    <Checkbox
-                      checked={selectedEntries.includes(entry.id)}
-                      onCheckedChange={() => toggleSelectEntry(entry.id)}
-                    />
-                    <div className="flex-1 min-w-0">
-                      <h3 className="font-medium text-foreground truncate">{entry.class_name}</h3>
-                      <div className="flex flex-wrap gap-4 text-sm text-muted-foreground mt-1">
-                        <span className="flex items-center gap-1">
-                          <Clock className="h-3 w-3" />
-                          {format(parseISO(entry.start_time), "MMM d, h:mm a")}
-                        </span>
-                        {entry.location && (
-                          <span className="flex items-center gap-1">
-                            <MapPin className="h-3 w-3" />
-                            {entry.location}
-                          </span>
+        {/* Day View */}
+        {viewMode === "day" && (
+          <section className="mb-8">
+            <div className="grid gap-3">
+              {entries.filter(e => isSameDay(parseISO(e.start_time), currentDate)).length === 0 ? (
+                <Card>
+                  <CardContent className="py-8 text-center text-muted-foreground">
+                    No classes on this day
+                  </CardContent>
+                </Card>
+              ) : (
+                entries
+                  .filter(e => isSameDay(parseISO(e.start_time), currentDate))
+                  .sort((a, b) => parseISO(a.start_time).getTime() - parseISO(b.start_time).getTime())
+                  .map((entry) => (
+                    <Card key={entry.id} className="hover:border-primary/50 transition-colors">
+                      <CardContent className="flex items-center gap-4 py-4">
+                        <Checkbox
+                          checked={selectedEntries.includes(entry.id)}
+                          onCheckedChange={() => toggleSelectEntry(entry.id)}
+                        />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <h3 className="font-medium text-foreground truncate">{entry.class_name}</h3>
+                            {entry.is_recurring && <Repeat className="h-3 w-3 text-muted-foreground" />}
+                          </div>
+                          <div className="flex flex-wrap gap-4 text-sm text-muted-foreground mt-1">
+                            <span className="flex items-center gap-1">
+                              <Clock className="h-3 w-3" />
+                              {format(parseISO(entry.start_time), "h:mm a")} - {format(parseISO(entry.end_time), "h:mm a")}
+                            </span>
+                            {entry.location && (
+                              <span className="flex items-center gap-1">
+                                <MapPin className="h-3 w-3" />
+                                {entry.location}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex gap-2">
+                          <Button variant="ghost" size="icon" onClick={() => openEditDialog(entry)}>
+                            <Edit2 className="h-4 w-4" />
+                          </Button>
+                          <Button variant="ghost" size="icon" onClick={() => handleDelete(entry.id)}>
+                            <Trash2 className="h-4 w-4 text-destructive" />
+                          </Button>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* Week View */}
+        {viewMode === "week" && (
+          <section className="mb-8">
+            <div className="grid grid-cols-7 gap-2">
+              {eachDayOfInterval({
+                start: startOfWeek(currentDate, { weekStartsOn: 1 }),
+                end: endOfWeek(currentDate, { weekStartsOn: 1 })
+              }).map((day) => {
+                const dayEntries = entries.filter(e => isSameDay(parseISO(e.start_time), day));
+                const isToday = isSameDay(day, new Date());
+                return (
+                  <div key={day.toISOString()} className="min-h-[200px]">
+                    <div className={`text-center p-2 rounded-t-lg ${isToday ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>
+                      <div className="text-xs font-medium">{format(day, "EEE")}</div>
+                      <div className="text-lg font-bold">{format(day, "d")}</div>
+                    </div>
+                    <div className="border border-t-0 rounded-b-lg p-1 space-y-1 min-h-[150px] bg-card">
+                      {dayEntries
+                        .sort((a, b) => parseISO(a.start_time).getTime() - parseISO(b.start_time).getTime())
+                        .map((entry) => (
+                          <div
+                            key={entry.id}
+                            className="p-2 rounded bg-primary/10 text-xs cursor-pointer hover:bg-primary/20 transition-colors"
+                            onClick={() => openEditDialog(entry)}
+                          >
+                            <div className="font-medium truncate text-foreground">{entry.class_name}</div>
+                            <div className="text-muted-foreground">
+                              {format(parseISO(entry.start_time), "h:mm a")}
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Month View */}
+        {viewMode === "month" && (
+          <section className="mb-8">
+            <div className="grid grid-cols-7 gap-1">
+              {/* Header */}
+              {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => (
+                <div key={day} className="text-center p-2 text-sm font-medium text-muted-foreground">
+                  {day}
+                </div>
+              ))}
+              {/* Days */}
+              {(() => {
+                const monthStart = startOfMonth(currentDate);
+                const monthEnd = endOfMonth(currentDate);
+                const calendarStart = startOfWeek(monthStart, { weekStartsOn: 1 });
+                const calendarEnd = endOfWeek(monthEnd, { weekStartsOn: 1 });
+                
+                return eachDayOfInterval({ start: calendarStart, end: calendarEnd }).map((day) => {
+                  const dayEntries = entries.filter(e => isSameDay(parseISO(e.start_time), day));
+                  const isToday = isSameDay(day, new Date());
+                  const isCurrentMonth = isSameMonth(day, currentDate);
+                  
+                  return (
+                    <div
+                      key={day.toISOString()}
+                      className={`min-h-[100px] border rounded p-1 ${
+                        !isCurrentMonth ? 'bg-muted/30 opacity-50' : 'bg-card'
+                      }`}
+                    >
+                      <div className={`text-right text-sm mb-1 ${
+                        isToday 
+                          ? 'bg-primary text-primary-foreground rounded-full w-6 h-6 flex items-center justify-center ml-auto' 
+                          : 'text-foreground'
+                      }`}>
+                        {format(day, "d")}
+                      </div>
+                      <div className="space-y-0.5">
+                        {dayEntries.slice(0, 3).map((entry) => (
+                          <div
+                            key={entry.id}
+                            className="text-xs p-1 rounded bg-primary/10 truncate cursor-pointer hover:bg-primary/20"
+                            onClick={() => openEditDialog(entry)}
+                          >
+                            {entry.class_name}
+                          </div>
+                        ))}
+                        {dayEntries.length > 3 && (
+                          <div className="text-xs text-muted-foreground text-center">
+                            +{dayEntries.length - 3} more
+                          </div>
                         )}
                       </div>
                     </div>
-                    <Button variant="ghost" size="icon" onClick={() => handleDelete(entry.id)}>
-                      <Trash2 className="h-4 w-4 text-destructive" />
-                    </Button>
-                  </CardContent>
-                </Card>
-              ))}
+                  );
+                });
+              })()}
             </div>
           </section>
         )}

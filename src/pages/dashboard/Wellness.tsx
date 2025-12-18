@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -26,7 +26,7 @@ import {
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { Droplet, Coffee, Footprints, Eye, Activity, Plus, Minus, Utensils } from "lucide-react";
+import { Droplet, Coffee, Footprints, Eye, Activity, Plus, Minus, Utensils, Play, Pause, RotateCcw } from "lucide-react";
 import { format, startOfDay, endOfDay } from "date-fns";
 
 interface WaterLog {
@@ -57,6 +57,12 @@ const Wellness = () => {
     caffeine_mg: "0",
   });
 
+  // Eye break timer state
+  const [eyeTimerSeconds, setEyeTimerSeconds] = useState(20 * 60); // 20 minutes
+  const [eyeTimerRunning, setEyeTimerRunning] = useState(false);
+  const [eyeBreakActive, setEyeBreakActive] = useState(false);
+  const eyeIntervalRef = useRef<NodeJS.Timeout | null>(null);
+
   const waterGoal = 8;
   const todayWater = waterLogs.reduce((acc, log) => acc + log.glasses, 0);
   const todayCaffeine = mealLogs.reduce((acc, log) => acc + (log.caffeine_mg || 0), 0);
@@ -72,6 +78,43 @@ const Wellness = () => {
       fetchTodayData();
     }
   }, [user]);
+
+  // Eye break timer effect
+  useEffect(() => {
+    if (eyeTimerRunning) {
+      eyeIntervalRef.current = setInterval(() => {
+        setEyeTimerSeconds((prev) => {
+          if (prev <= 1) {
+            if (!eyeBreakActive) {
+              // Time for eye break
+              setEyeBreakActive(true);
+              toast({
+                title: "Eye Break Time! 👀",
+                description: "Look at something 20 feet away for 20 seconds.",
+              });
+              return 20; // 20 seconds for the break
+            } else {
+              // Break complete, restart timer
+              setEyeBreakActive(false);
+              toast({ title: "Great job! Timer restarted. 👁️" });
+              return 20 * 60;
+            }
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    } else {
+      if (eyeIntervalRef.current) {
+        clearInterval(eyeIntervalRef.current);
+      }
+    }
+
+    return () => {
+      if (eyeIntervalRef.current) {
+        clearInterval(eyeIntervalRef.current);
+      }
+    };
+  }, [eyeTimerRunning, eyeBreakActive, toast]);
 
   const fetchTodayData = async () => {
     const today = new Date();
@@ -155,6 +198,22 @@ const Wellness = () => {
     } catch (error) {
       toast({ title: "Error logging meal", variant: "destructive" });
     }
+  };
+
+  const toggleEyeTimer = () => {
+    setEyeTimerRunning(!eyeTimerRunning);
+  };
+
+  const resetEyeTimer = () => {
+    setEyeTimerRunning(false);
+    setEyeBreakActive(false);
+    setEyeTimerSeconds(20 * 60);
+  };
+
+  const formatEyeTime = (seconds: number) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   };
 
   if (loading) {
@@ -312,16 +371,23 @@ const Wellness = () => {
             </CardHeader>
             <CardContent>
               <div className="text-center space-y-4">
-                <div className="text-4xl font-bold text-foreground">5,234</div>
-                <p className="text-sm text-muted-foreground">steps today</p>
-                <Progress value={52} className="mb-2" />
-                <p className="text-xs text-muted-foreground">52% of daily goal</p>
+                <div className="p-4 rounded-lg bg-muted/30">
+                  <p className="text-sm text-muted-foreground mb-2">
+                    Connect a fitness device to track steps automatically
+                  </p>
+                  <Button variant="outline" size="sm" disabled>
+                    Coming Soon
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Fitbit, Apple Watch, and WearOS support planned
+                </p>
               </div>
             </CardContent>
           </Card>
 
-          {/* Eye Care */}
-          <Card>
+          {/* Eye Care - Now with working timer */}
+          <Card className={eyeBreakActive ? "ring-2 ring-purple-500" : ""}>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Eye className="h-5 w-5 text-purple-500" />
@@ -331,12 +397,41 @@ const Wellness = () => {
             </CardHeader>
             <CardContent>
               <div className="text-center space-y-4">
-                <p className="text-sm text-muted-foreground">
-                  Every 20 minutes, look at something 20 feet away for 20 seconds.
-                </p>
-                <Button variant="outline" className="w-full">
-                  Start Eye Break Timer
-                </Button>
+                {eyeBreakActive ? (
+                  <div className="p-4 rounded-lg bg-purple-500/20 animate-pulse">
+                    <p className="text-lg font-bold text-purple-500 mb-2">👀 Look Away!</p>
+                    <p className="text-sm text-muted-foreground">
+                      Focus on something 20 feet away
+                    </p>
+                    <p className="text-3xl font-mono font-bold mt-2 text-purple-500">
+                      {formatEyeTime(eyeTimerSeconds)}
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <p className="text-sm text-muted-foreground">
+                      Every 20 minutes, look at something 20 feet away for 20 seconds.
+                    </p>
+                    <div className="text-3xl font-mono font-bold text-foreground">
+                      {formatEyeTime(eyeTimerSeconds)}
+                    </div>
+                  </>
+                )}
+                <div className="flex justify-center gap-2">
+                  <Button 
+                    variant={eyeTimerRunning ? "secondary" : "default"} 
+                    onClick={toggleEyeTimer}
+                  >
+                    {eyeTimerRunning ? (
+                      <><Pause className="h-4 w-4 mr-2" />Pause</>
+                    ) : (
+                      <><Play className="h-4 w-4 mr-2" />Start</>
+                    )}
+                  </Button>
+                  <Button variant="outline" onClick={resetEyeTimer}>
+                    <RotateCcw className="h-4 w-4" />
+                  </Button>
+                </div>
               </div>
             </CardContent>
           </Card>
@@ -351,19 +446,18 @@ const Wellness = () => {
               <CardDescription>Daily screen usage</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="space-y-3">
-                <div className="text-center">
-                  <div className="text-3xl font-bold text-foreground">4h 32m</div>
-                  <p className="text-sm text-muted-foreground">today</p>
+              <div className="text-center space-y-4">
+                <div className="p-4 rounded-lg bg-muted/30">
+                  <p className="text-sm text-muted-foreground mb-2">
+                    Screen time tracking requires device integration
+                  </p>
+                  <Button variant="outline" size="sm" disabled>
+                    Coming Soon
+                  </Button>
                 </div>
-                <div className="flex items-center justify-between text-sm">
-                  <span>Study apps</span>
-                  <span className="text-muted-foreground">2h 15m</span>
-                </div>
-                <div className="flex items-center justify-between text-sm">
-                  <span>Social media</span>
-                  <span className="text-muted-foreground">1h 30m</span>
-                </div>
+                <p className="text-xs text-muted-foreground">
+                  Use your device's built-in screen time feature
+                </p>
               </div>
             </CardContent>
           </Card>

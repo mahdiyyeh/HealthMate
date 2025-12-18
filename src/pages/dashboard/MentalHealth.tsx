@@ -1,14 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { Smile, Meh, Frown, Heart, MessageCircle, AlertTriangle, TrendingUp } from "lucide-react";
+import { Smile, Meh, Frown, Heart, MessageCircle, AlertTriangle, TrendingUp, Send, X } from "lucide-react";
 import { format, subDays, startOfDay, endOfDay } from "date-fns";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
 
@@ -17,6 +18,12 @@ interface MoodLog {
   mood_level: number;
   note: string | null;
   logged_at: string;
+}
+
+interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
 }
 
 const MentalHealth = () => {
@@ -30,6 +37,15 @@ const MentalHealth = () => {
   const [todayMood, setTodayMood] = useState<MoodLog | null>(null);
   const [saving, setSaving] = useState(false);
 
+  // Chat state
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
+    { id: "1", role: "assistant", content: "Hi! I'm WellMate, your supportive companion. How are you feeling today? I'm here to listen and help you process your thoughts. 💜" }
+  ]);
+  const [chatInput, setChatInput] = useState("");
+  const [chatLoading, setChatLoading] = useState(false);
+  const chatEndRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     if (!loading && !user) {
       navigate("/auth");
@@ -41,6 +57,10 @@ const MentalHealth = () => {
       fetchMoodLogs();
     }
   }, [user]);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [chatMessages]);
 
   const fetchMoodLogs = async () => {
     try {
@@ -104,6 +124,72 @@ const MentalHealth = () => {
     } finally {
       setSaving(false);
     }
+  };
+
+  // Simple supportive chat responses
+  const getWellMateResponse = (userMessage: string): string => {
+    const lower = userMessage.toLowerCase();
+    
+    if (lower.includes("stressed") || lower.includes("stress") || lower.includes("anxious") || lower.includes("anxiety")) {
+      return "I hear you - stress and anxiety can be really overwhelming. Remember that it's okay to take things one step at a time. Have you tried taking a few deep breaths? Sometimes just pausing for a moment can help. What's causing the most stress right now?";
+    }
+    if (lower.includes("sad") || lower.includes("depressed") || lower.includes("down")) {
+      return "I'm sorry you're feeling this way. Your feelings are valid, and it takes courage to acknowledge them. Remember, it's okay to not be okay sometimes. Is there something specific that's weighing on you? I'm here to listen. 💜";
+    }
+    if (lower.includes("tired") || lower.includes("exhausted") || lower.includes("sleep")) {
+      return "Feeling tired can really affect everything else. Are you getting enough rest? Sometimes our bodies need us to slow down. Consider setting a consistent sleep schedule, and try to avoid screens before bed. What's been keeping you up?";
+    }
+    if (lower.includes("overwhelmed") || lower.includes("too much")) {
+      return "When everything feels like too much, it helps to break things down into smaller pieces. You don't have to tackle everything at once. What's one small thing you could do right now that might help?";
+    }
+    if (lower.includes("happy") || lower.includes("good") || lower.includes("great") || lower.includes("better")) {
+      return "That's wonderful to hear! 🌟 Celebrating the good moments is important. What's been going well for you? I'd love to hear about it!";
+    }
+    if (lower.includes("lonely") || lower.includes("alone")) {
+      return "Feeling lonely is more common than you might think, especially in college. Remember, reaching out (like you're doing now) is a great first step. Have you considered joining any campus groups or activities that interest you?";
+    }
+    if (lower.includes("help") || lower.includes("support")) {
+      return "I'm here to help however I can. If you're going through something difficult, remember there are also professional resources available - like campus counseling services. They're there specifically to help students. What kind of support would be most helpful for you right now?";
+    }
+    if (lower.includes("thank")) {
+      return "You're welcome! Remember, taking care of your mental health is just as important as your physical health and studies. I'm always here if you need to talk. 💜";
+    }
+    
+    // Default responses
+    const defaults = [
+      "Thank you for sharing that with me. How does that make you feel?",
+      "I appreciate you opening up. Can you tell me more about what's on your mind?",
+      "I'm here for you. What would help you feel better right now?",
+      "That's interesting. How long have you been feeling this way?",
+      "Your feelings matter. Is there anything specific you'd like to talk through?",
+    ];
+    return defaults[Math.floor(Math.random() * defaults.length)];
+  };
+
+  const sendChatMessage = async () => {
+    if (!chatInput.trim()) return;
+    
+    const userMessage: ChatMessage = {
+      id: Date.now().toString(),
+      role: "user",
+      content: chatInput.trim(),
+    };
+    
+    setChatMessages(prev => [...prev, userMessage]);
+    setChatInput("");
+    setChatLoading(true);
+
+    // Simulate thinking delay
+    setTimeout(() => {
+      const response = getWellMateResponse(userMessage.content);
+      const assistantMessage: ChatMessage = {
+        id: (Date.now() + 1).toString(),
+        role: "assistant",
+        content: response,
+      };
+      setChatMessages(prev => [...prev, assistantMessage]);
+      setChatLoading(false);
+    }, 1000);
   };
 
   // Prepare chart data
@@ -274,16 +360,61 @@ const MentalHealth = () => {
               <CardDescription>Your supportive companion</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="space-y-4">
-                <div className="p-4 rounded-lg bg-muted/50">
-                  <p className="text-sm">
-                    "Hi! I'm here to listen and support you. How can I help you today?"
-                  </p>
+              {!chatOpen ? (
+                <div className="space-y-4">
+                  <div className="p-4 rounded-lg bg-muted/50">
+                    <p className="text-sm">
+                      "Hi! I'm here to listen and support you. How can I help you today?"
+                    </p>
+                  </div>
+                  <Button variant="outline" className="w-full" onClick={() => setChatOpen(true)}>
+                    Start Conversation
+                  </Button>
                 </div>
-                <Button variant="outline" className="w-full">
-                  Start Conversation
-                </Button>
-              </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="h-64 overflow-y-auto space-y-3 p-2 border rounded-lg bg-muted/20">
+                    {chatMessages.map((msg) => (
+                      <div
+                        key={msg.id}
+                        className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+                      >
+                        <div
+                          className={`max-w-[80%] p-3 rounded-lg text-sm ${
+                            msg.role === "user"
+                              ? "bg-primary text-primary-foreground"
+                              : "bg-muted"
+                          }`}
+                        >
+                          {msg.content}
+                        </div>
+                      </div>
+                    ))}
+                    {chatLoading && (
+                      <div className="flex justify-start">
+                        <div className="bg-muted p-3 rounded-lg text-sm animate-pulse">
+                          WellMate is typing...
+                        </div>
+                      </div>
+                    )}
+                    <div ref={chatEndRef} />
+                  </div>
+                  <div className="flex gap-2">
+                    <Input
+                      value={chatInput}
+                      onChange={(e) => setChatInput(e.target.value)}
+                      placeholder="Type your message..."
+                      onKeyDown={(e) => e.key === "Enter" && sendChatMessage()}
+                    />
+                    <Button size="icon" onClick={sendChatMessage} disabled={chatLoading}>
+                      <Send className="h-4 w-4" />
+                    </Button>
+                    <Button size="icon" variant="ghost" onClick={() => setChatOpen(false)}>
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              )}
             </CardContent>
           </Card>
 
@@ -321,14 +452,14 @@ const MentalHealth = () => {
                 If you're in crisis or need immediate support, please reach out:
               </p>
               <div className="space-y-2">
-                <Button variant="outline" className="w-full justify-start">
-                  📞 Campus Counseling Services
+                <Button variant="outline" className="w-full justify-start" asChild>
+                  <a href="tel:+1-800-273-8255">📞 Campus Counseling Services</a>
                 </Button>
-                <Button variant="outline" className="w-full justify-start">
-                  📱 Crisis Text Line: Text HOME to 741741
+                <Button variant="outline" className="w-full justify-start" asChild>
+                  <a href="sms:741741?body=HOME">📱 Crisis Text Line: Text HOME to 741741</a>
                 </Button>
-                <Button variant="outline" className="w-full justify-start">
-                  🆘 National Suicide Prevention: 988
+                <Button variant="outline" className="w-full justify-start" asChild>
+                  <a href="tel:988">🆘 National Suicide Prevention: 988</a>
                 </Button>
               </div>
             </CardContent>

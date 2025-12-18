@@ -44,7 +44,7 @@ const MentalHealth = () => {
   ]);
   const [chatInput, setChatInput] = useState("");
   const [chatLoading, setChatLoading] = useState(false);
-  const chatEndRef = useRef<HTMLDivElement>(null);
+  const chatContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!loading && !user) {
@@ -59,7 +59,9 @@ const MentalHealth = () => {
   }, [user]);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (chatContainerRef.current) {
+      chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+    }
   }, [chatMessages]);
 
   const fetchMoodLogs = async () => {
@@ -412,7 +414,7 @@ const MentalHealth = () => {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  <div className="h-64 overflow-y-auto space-y-3 p-2 border rounded-lg bg-muted/20">
+                  <div ref={chatContainerRef} className="h-64 overflow-y-auto space-y-3 p-2 border rounded-lg bg-muted/20">
                     {chatMessages.map((msg) => (
                       <div
                         key={msg.id}
@@ -436,7 +438,6 @@ const MentalHealth = () => {
                         </div>
                       </div>
                     )}
-                    <div ref={chatEndRef} />
                   </div>
                   <div className="flex gap-2">
                     <Input

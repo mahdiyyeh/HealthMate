@@ -126,46 +126,6 @@ const MentalHealth = () => {
     }
   };
 
-  // Simple supportive chat responses
-  const getWellMateResponse = (userMessage: string): string => {
-    const lower = userMessage.toLowerCase();
-    
-    if (lower.includes("stressed") || lower.includes("stress") || lower.includes("anxious") || lower.includes("anxiety")) {
-      return "I hear you - stress and anxiety can be really overwhelming. Remember that it's okay to take things one step at a time. Have you tried taking a few deep breaths? Sometimes just pausing for a moment can help. What's causing the most stress right now?";
-    }
-    if (lower.includes("sad") || lower.includes("depressed") || lower.includes("down")) {
-      return "I'm sorry you're feeling this way. Your feelings are valid, and it takes courage to acknowledge them. Remember, it's okay to not be okay sometimes. Is there something specific that's weighing on you? I'm here to listen. 💜";
-    }
-    if (lower.includes("tired") || lower.includes("exhausted") || lower.includes("sleep")) {
-      return "Feeling tired can really affect everything else. Are you getting enough rest? Sometimes our bodies need us to slow down. Consider setting a consistent sleep schedule, and try to avoid screens before bed. What's been keeping you up?";
-    }
-    if (lower.includes("overwhelmed") || lower.includes("too much")) {
-      return "When everything feels like too much, it helps to break things down into smaller pieces. You don't have to tackle everything at once. What's one small thing you could do right now that might help?";
-    }
-    if (lower.includes("happy") || lower.includes("good") || lower.includes("great") || lower.includes("better")) {
-      return "That's wonderful to hear! 🌟 Celebrating the good moments is important. What's been going well for you? I'd love to hear about it!";
-    }
-    if (lower.includes("lonely") || lower.includes("alone")) {
-      return "Feeling lonely is more common than you might think, especially in college. Remember, reaching out (like you're doing now) is a great first step. Have you considered joining any campus groups or activities that interest you?";
-    }
-    if (lower.includes("help") || lower.includes("support")) {
-      return "I'm here to help however I can. If you're going through something difficult, remember there are also professional resources available - like campus counseling services. They're there specifically to help students. What kind of support would be most helpful for you right now?";
-    }
-    if (lower.includes("thank")) {
-      return "You're welcome! Remember, taking care of your mental health is just as important as your physical health and studies. I'm always here if you need to talk. 💜";
-    }
-    
-    // Default responses
-    const defaults = [
-      "Thank you for sharing that with me. How does that make you feel?",
-      "I appreciate you opening up. Can you tell me more about what's on your mind?",
-      "I'm here for you. What would help you feel better right now?",
-      "That's interesting. How long have you been feeling this way?",
-      "Your feelings matter. Is there anything specific you'd like to talk through?",
-    ];
-    return defaults[Math.floor(Math.random() * defaults.length)];
-  };
-
   const sendChatMessage = async () => {
     if (!chatInput.trim()) return;
     
@@ -179,17 +139,96 @@ const MentalHealth = () => {
     setChatInput("");
     setChatLoading(true);
 
-    // Simulate thinking delay
-    setTimeout(() => {
-      const response = getWellMateResponse(userMessage.content);
-      const assistantMessage: ChatMessage = {
+    try {
+      // Build message history for context
+      const messageHistory = [...chatMessages, userMessage].map(msg => ({
+        role: msg.role,
+        content: msg.content,
+      }));
+
+      const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/wellmate-chat`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
+        },
+        body: JSON.stringify({ messages: messageHistory }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || "Failed to get response");
+      }
+
+      // Handle streaming response
+      const reader = response.body?.getReader();
+      const decoder = new TextDecoder();
+      
+      if (!reader) throw new Error("No response body");
+
+      let assistantContent = "";
+      const assistantId = (Date.now() + 1).toString();
+      
+      // Add placeholder assistant message
+      setChatMessages(prev => [...prev, { id: assistantId, role: "assistant", content: "" }]);
+
+      let textBuffer = "";
+      
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        
+        textBuffer += decoder.decode(value, { stream: true });
+
+        // Process line-by-line
+        let newlineIndex: number;
+        while ((newlineIndex = textBuffer.indexOf("\n")) !== -1) {
+          let line = textBuffer.slice(0, newlineIndex);
+          textBuffer = textBuffer.slice(newlineIndex + 1);
+
+          if (line.endsWith("\r")) line = line.slice(0, -1);
+          if (line.startsWith(":") || line.trim() === "") continue;
+          if (!line.startsWith("data: ")) continue;
+
+          const jsonStr = line.slice(6).trim();
+          if (jsonStr === "[DONE]") break;
+
+          try {
+            const parsed = JSON.parse(jsonStr);
+            const content = parsed.choices?.[0]?.delta?.content as string | undefined;
+            if (content) {
+              assistantContent += content;
+              setChatMessages(prev => 
+                prev.map(msg => 
+                  msg.id === assistantId 
+                    ? { ...msg, content: assistantContent }
+                    : msg
+                )
+              );
+            }
+          } catch {
+            // Incomplete JSON, wait for more data
+            textBuffer = line + "\n" + textBuffer;
+            break;
+          }
+        }
+      }
+    } catch (error) {
+      console.error("Chat error:", error);
+      toast({
+        title: "Chat Error",
+        description: error instanceof Error ? error.message : "Failed to get response",
+        variant: "destructive",
+      });
+      // Add fallback message
+      setChatMessages(prev => [...prev, {
         id: (Date.now() + 1).toString(),
         role: "assistant",
-        content: response,
-      };
-      setChatMessages(prev => [...prev, assistantMessage]);
+        content: "I'm sorry, I'm having trouble responding right now. Please try again in a moment. 💜",
+      }]);
+    } finally {
       setChatLoading(false);
-    }, 1000);
+    }
   };
 
   // Prepare chart data

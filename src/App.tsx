@@ -9,6 +9,7 @@ import Auth from "./pages/Auth";
 import Dashboard from "./pages/Dashboard";
 import Profile from "./pages/Profile";
 import Timetable from "./pages/dashboard/Timetable";
+import Deadlines from "./pages/dashboard/Deadlines";
 import Productivity from "./pages/dashboard/Productivity";
 import Wellness from "./pages/dashboard/Wellness";
 import MentalHealth from "./pages/dashboard/MentalHealth";
@@ -33,6 +34,7 @@ const App = () => (
             <Route path="/auth" element={<Auth />} />
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/dashboard/timetable" element={<Timetable />} />
+            <Route path="/dashboard/deadlines" element={<Deadlines />} />
             <Route path="/dashboard/productivity" element={<Productivity />} />
             <Route path="/dashboard/wellness" element={<Wellness />} />
             <Route path="/dashboard/mental-health" element={<MentalHealth />} />

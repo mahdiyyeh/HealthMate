@@ -186,65 +186,100 @@ const AIInsights = () => {
   ];
 
   const getRecommendations = () => {
+    const { hydrationPercent, waterGlasses, moodLevel, focusMinutes, deadlinesCompleted, totalDeadlines } = wellnessData;
+    const waterNeeded = Math.max(0, 8 - waterGlasses);
+    const recommendations: { color: string; text: string }[] = [];
+
     switch (activeGoal) {
       case "productivity":
-        return [
-          { color: "blue", text: "💧 Drink 2 more glasses of water to maintain focus" },
-          { color: "green", text: "📚 Your peak focus time is 9-11 AM - schedule hard tasks then" },
-          { color: "purple", text: "⏱️ Take a 5-min break every 25 minutes for optimal retention" },
-        ];
+        if (waterNeeded > 0) {
+          recommendations.push({ color: "blue", text: `💧 Drink ${waterNeeded} more glass${waterNeeded > 1 ? 'es' : ''} of water to maintain focus` });
+        } else {
+          recommendations.push({ color: "green", text: "💧 Great hydration today! Keep it up for optimal focus" });
+        }
+        if (focusMinutes < 60) {
+          recommendations.push({ color: "purple", text: "⏱️ Try a 25-minute focus session to boost productivity" });
+        } else {
+          recommendations.push({ color: "green", text: `📚 ${focusMinutes} minutes focused this week - excellent progress!` });
+        }
+        if (totalDeadlines > deadlinesCompleted) {
+          recommendations.push({ color: "yellow", text: `📋 You have ${totalDeadlines - deadlinesCompleted} pending task${totalDeadlines - deadlinesCompleted > 1 ? 's' : ''} - tackle the easiest one first` });
+        }
+        break;
       case "sleep":
-        return [
-          { color: "purple", text: "😴 Start winding down 1 hour before your target bedtime" },
-          { color: "blue", text: "☕ Avoid caffeine after 2 PM for better sleep quality" },
-          { color: "yellow", text: "📱 Enable night mode on devices after 8 PM" },
-        ];
+        recommendations.push({ color: "purple", text: "😴 Start winding down 1 hour before your target bedtime" });
+        if (waterGlasses > 6) {
+          recommendations.push({ color: "blue", text: "☕ Reduce fluids 2 hours before bed for better sleep" });
+        } else {
+          recommendations.push({ color: "blue", text: "☕ Avoid caffeine after 2 PM for better sleep quality" });
+        }
+        recommendations.push({ color: "yellow", text: "📱 Enable night mode on devices after 8 PM" });
+        break;
       case "stress":
-        return [
-          { color: "green", text: "🧘 Try a 5-minute breathing exercise now" },
-          { color: "purple", text: "🚶 A short walk can reduce stress by 40%" },
-          { color: "blue", text: "📝 Write down 3 things you're grateful for today" },
-        ];
+        if (moodLevel <= 2) {
+          recommendations.push({ color: "green", text: "🧘 Your mood is low - try a 5-minute breathing exercise now" });
+        } else {
+          recommendations.push({ color: "green", text: "🧘 Maintain your mood with regular mindfulness breaks" });
+        }
+        recommendations.push({ color: "purple", text: "🚶 A short walk can reduce stress by 40%" });
+        if (moodLevel <= 3) {
+          recommendations.push({ color: "blue", text: "📝 Write down 3 things you're grateful for today" });
+        }
+        break;
       case "fitness":
-        return [
-          { color: "green", text: "🚶 Take a 10-minute walk between classes" },
-          { color: "blue", text: "💪 Do 10 stretches during your study break" },
-          { color: "yellow", text: "🏃 Aim for 30 minutes of activity today" },
-        ];
+        if (hydrationPercent < 50) {
+          recommendations.push({ color: "blue", text: `💧 Hydrate! You're at ${hydrationPercent}% - drink water before exercising` });
+        }
+        recommendations.push({ color: "green", text: "🚶 Take a 10-minute walk between classes" });
+        recommendations.push({ color: "yellow", text: "💪 Do 10 stretches during your study break" });
+        break;
     }
+
+    return recommendations.length > 0 ? recommendations : [{ color: "green", text: "✅ You're on track! Keep up the good work." }];
   };
 
   const getWeeklyInsights = () => {
-    switch (activeGoal) {
-      case "productivity":
-        return [
-          "✅ Your hydration has improved by 15% compared to last week",
-          "📈 Productivity peaks between 9 AM - 12 PM",
-          "💡 Consider adding more movement breaks during study sessions",
-          "⚠️ Screen time increased - try the 20-20-20 rule",
-        ];
-      case "sleep":
-        return [
-          "😴 Average sleep time: 7.2 hours (goal: 8 hours)",
-          "⚠️ Sleep quality dipped on days with late caffeine intake",
-          "✅ Consistent wake-up time improved energy levels",
-          "💡 Try dimming lights 1 hour before bed",
-        ];
-      case "stress":
-        return [
-          "📊 Stress levels moderate this week",
-          "✅ 3 mood check-ins logged - keep it up!",
-          "💡 Breathing exercises helped on high-stress days",
-          "⚠️ Consider adding more social activities",
-        ];
-      case "fitness":
-        return [
-          "🚶 Average daily movement: 4,500 steps",
-          "💡 Try to reach 7,000 steps daily",
-          "✅ Good hydration supports activity recovery",
-          "⚠️ Add stretching to your routine",
-        ];
+    const { hydrationPercent, waterGlasses, moodLevel, moodLabel, focusMinutes, deadlinesCompleted, totalDeadlines } = wellnessData;
+    const insights: string[] = [];
+
+    // Hydration insights
+    if (hydrationPercent >= 75) {
+      insights.push(`✅ Excellent hydration at ${hydrationPercent}% - this supports focus and energy`);
+    } else if (hydrationPercent >= 50) {
+      insights.push(`📊 Hydration at ${hydrationPercent}% - try to reach 8 glasses daily`);
+    } else {
+      insights.push(`⚠️ Low hydration at ${hydrationPercent}% - this may affect energy levels`);
     }
+
+    // Focus insights
+    if (focusMinutes >= 120) {
+      insights.push(`📈 Great focus time: ${focusMinutes} minutes this week`);
+    } else if (focusMinutes > 0) {
+      insights.push(`💡 ${focusMinutes} minutes focused this week - aim for 2+ hours`);
+    } else {
+      insights.push(`⏱️ No focus sessions logged - try the Pomodoro technique`);
+    }
+
+    // Mood insights
+    if (moodLevel >= 4) {
+      insights.push(`✅ Mood is ${moodLabel.toLowerCase()} - keep doing what works!`);
+    } else if (moodLevel >= 2) {
+      insights.push(`📊 Mood is ${moodLabel.toLowerCase()} - consider activities that boost your mood`);
+    } else if (moodLevel > 0) {
+      insights.push(`⚠️ Mood is ${moodLabel.toLowerCase()} - prioritize self-care today`);
+    }
+
+    // Deadline insights
+    if (totalDeadlines > 0) {
+      const completionRate = Math.round((deadlinesCompleted / totalDeadlines) * 100);
+      if (completionRate >= 75) {
+        insights.push(`✅ ${deadlinesCompleted}/${totalDeadlines} tasks completed (${completionRate}%)`);
+      } else {
+        insights.push(`📋 ${totalDeadlines - deadlinesCompleted} tasks remaining - break them into smaller steps`);
+      }
+    }
+
+    return insights.length > 0 ? insights : ["📊 Start logging your activities to get personalized insights"];
   };
 
   return (
@@ -378,8 +413,8 @@ const AIInsights = () => {
                     <div className="p-4 rounded-lg bg-muted/30">
                       <h4 className="font-medium mb-2">Summary</h4>
                       <p className="text-sm text-muted-foreground">
-                        This week you've made good progress towards your {goalModes.find(g => g.id === activeGoal)?.name.toLowerCase()} goals. 
-                        Your overall wellness score is 78/100, which is a 5-point improvement from last week.
+                        This week you've made progress towards your {goalModes.find(g => g.id === activeGoal)?.name.toLowerCase()} goals. 
+                        Your overall wellness score is {calculateWellnessScore()}/100 based on your hydration, mood, focus time, and task completion.
                       </p>
                     </div>
                     <div className="p-4 rounded-lg bg-muted/30">

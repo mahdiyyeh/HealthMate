@@ -493,9 +493,6 @@ const MentalHealth = () => {
               </p>
               <div className="space-y-2">
                 <Button variant="outline" className="w-full justify-start" asChild>
-                  <a href="tel:+1-800-273-8255">📞 Campus Counseling Services</a>
-                </Button>
-                <Button variant="outline" className="w-full justify-start" asChild>
                   <a href="sms:741741?body=HOME">📱 Crisis Text Line: Text HOME to 741741</a>
                 </Button>
                 <Button variant="outline" className="w-full justify-start" asChild>

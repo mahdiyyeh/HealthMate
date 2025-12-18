@@ -467,7 +467,22 @@ const MentalHealth = () => {
             <CardContent>
               <div className="p-4 rounded-lg bg-gradient-to-br from-primary/10 to-accent text-center">
                 <p className="text-lg font-medium text-foreground italic">
-                  "You are capable of amazing things. Take it one step at a time."
+                  "{(() => {
+                    const affirmations = [
+                      "You are capable of amazing things. Take it one step at a time.",
+                      "Every small step forward is progress worth celebrating.",
+                      "Your mental health matters. It's okay to take breaks.",
+                      "You've overcome challenges before, and you will again.",
+                      "Be kind to yourself. You're doing better than you think.",
+                      "Growth happens outside your comfort zone.",
+                      "Today is a new opportunity to learn and grow.",
+                      "You don't have to be perfect to be worthy of rest.",
+                      "Your feelings are valid. Give yourself grace.",
+                      "Focus on progress, not perfection.",
+                    ];
+                    const dayOfYear = Math.floor((new Date().getTime() - new Date(new Date().getFullYear(), 0, 0).getTime()) / 86400000);
+                    return affirmations[dayOfYear % affirmations.length];
+                  })()}"
                 </p>
               </div>
             </CardContent>
